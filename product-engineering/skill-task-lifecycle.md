@@ -156,12 +156,20 @@
 ### 阶段推进
 
 阶段推进时：
-1. 更新 `tasks[].currentStage`
-2. 更新 `tasks[].status`
-3. 更新 `tasks[].nextAction`
-4. 更新 `tasks[].updatedAt`
-5. 同步 `stages[].tasks` 中的任务引用
-6. 追加或更新 `stageCompletions[]`
+1. 如果本阶段由 Stage Agent Pipeline 执行，先追加或更新 `agentRuns[]` 短摘要
+2. 刷新 `tasks[].artifacts` 中当前阶段产物摘要
+3. 追加或更新 `stageCompletions[]`
+4. 更新 `tasks[].currentStage`
+5. 更新 `tasks[].status`
+6. 更新 `tasks[].nextAction`
+7. 更新 `tasks[].updatedAt`
+8. 同步 `stages[].tasks` 中的任务引用
+
+规则：
+- Stage Agent 的 `Status` 和 `Recommended next stage` 只是建议；必须由 Controller 按 gate 验收后再写入阶段推进。
+- `agentRuns[]` 是审计轨迹，不替代 `tasks[]`、`artifacts` 或 `stageCompletions[]`。
+- 如果旧 dashboard 缺少 `agentRuns[]`，首次 Stage Agent 写入前初始化为空数组。
+- 写入顺序必须保证先保留 Stage Result 审计，再提交 artifact 和阶段状态，避免中断后无法追溯子 agent 产出。
 
 ### 阶段回流
 
@@ -169,6 +177,7 @@
 - `tasks[].currentStage` 改为回流目标阶段
 - `tasks[].status` 通常改为 `active` 或 `blocked`
 - 当前阶段的 `stageCompletions` 状态改为 `reopened`
+- 如果回流由 Stage Agent Result 触发，追加或更新 `agentRuns[]`，`controllerDecision` 写为 `needs_revision` / `blocked`
 - `nextAction` 写明回流原因和下一步
 
 ### stages[] 同步
@@ -182,6 +191,106 @@
 ## Task Operation Protocol
 
 用户触发“继续 / 暂停 / 终止 / 切换 / 完成”时，必须按本协议读写 `dashboard/data.json`，不能只在对话中口头说明。
+
+### Suspension, Interruption, and Resume Contract
+
+任务可以挂起，队列可以继续；但挂起前必须 checkpoint，恢复必须靠 `taskId`，`done` 必须等用户明确验收。
+
+状态语义：
+
+| 状态 | 用法 | 是否自动继续 |
+|------|------|--------------|
+| `waiting_user` | 等用户确认、验收、范围选择、目标分支等决策 | 否 |
+| `paused` | 用户主动暂停或 Controller 为切换任务做 checkpoint | 否，除非用户恢复 |
+| `blocked` | 缺依赖、工具不可用、测试失败不可定位、冲突无法合并 | 否 |
+| `cancelled` | 用户明确终止 | 否，且不自动恢复 |
+| `done` | 用户明确验收完成并允许关闭 | 否，只允许复盘 |
+
+用户打断规则：
+
+- 用户只是问状态或普通问题：正在运行的 Stage Agent 可以继续；Controller 不采纳结果前仍需 freshness check。
+- 用户改变需求范围、输入 artifact、目标文件或 forbidden writes：当前 run 标记为 `stale` 或 `interrupted`，Controller 应 interrupt / close 子 agent，或在结果返回时拒绝采纳。
+- 用户要求停止当前任务：Controller close / interrupt 子 agent，写 `paused` 或 `cancelled`，并记录 `nextAction` 或 `nextAction = null`。
+- 用户要求终止：写 `status = cancelled`，保留 artifacts / agentRuns 供审计，不自动恢复。
+
+挂起后继续队列的前置条件：
+
+1. 当前任务已经写入 `dashboard/data.json`，且不再是 `active`
+2. 当前 run 已 close / interrupt / 标记 stale，或处于安全等待状态且不会直接写主状态
+3. 工作树 clean，或已 commit / stash / worktree 隔离 / 写明 checkpoint blocker
+4. `nextAction` 已写入，`waiting_user` 必须有 pending decision，`blocked` 必须有 blocker
+5. 具备恢复索引：`taskId`、最近 `agentRuns[].id`、`briefVersion`、必要 artifact refs
+
+不满足以上条件时，不能切到下一个任务。
+
+Stage Result freshness check：
+
+Controller 采纳 Stage Result 前必须检查：
+
+- `Task ID` 匹配当前 task
+- `Agent Run ID` 匹配最新可采纳 run
+- `Brief Version` 匹配当前 brief
+- `Stage` 匹配当前或允许回流的 stage
+- `Stage Agent` 匹配 brief
+- `inputRefs` 未被用户新决策替代
+- 当前 task status 仍允许采纳
+
+不匹配时：
+
+- 不写入 `tasks[].artifacts`
+- 不写入正式 `stageCompletions[]`
+- 只写 `agentRuns[]` 审计，`status = stale` 或 `interrupted`，`controllerDecision = stale` / `rejected`
+- 输出被拒绝原因和新的 `nextAction`
+
+完成状态规则：
+
+- 产物完成不等于任务 `done`
+- 等待用户验收时写 `status = waiting_user`
+- 只有用户明确说“验收通过 / 可以关闭 / 任务完成”后，才能写 `status = done`
+
+### Stage Agent Pipeline
+
+当 orchestrator 启用 `shared/skill-stage-agent-pipeline.md` 时，lifecycle 负责 Stage Result 的状态提交顺序。
+
+Dispatch 前：
+1. 读取 `tasks[]` 和 `stages[]`
+2. 选择 `status = active` 的当前任务；没有 active 时，按当前用户意图选择可执行 `queued` / `paused` 任务
+3. 不自动派发 `waiting_user`、`blocked`、`cancelled`、`done`
+4. 确认 `currentStage` 可映射到固定 Stage Agent
+5. 确认 `nextAction`、当前 gate、输入 artifact 引用存在
+
+Stage Result 返回后：
+1. Controller 校验 Stage Result 的 `Task ID`、`Agent Run ID`、`Brief Version`、`Stage`、`Stage Agent` 是否匹配 brief
+2. Controller 执行 freshness check；过期结果只能写 `agentRuns[]` 审计，不能写 artifact 或 stage completion
+3. Controller 根据当前 stage gate 判定 `controllerDecision`
+4. 追加或更新 `agentRuns[]`
+5. 刷新 `tasks[].artifacts`
+6. 根据 gate 写入或更新 `stageCompletions[]`
+7. 写入 `tasks[].blockers` / `pendingDecisions`
+8. 写入 `tasks[].currentStage`、`status`、`nextAction`、`updatedAt`
+9. 同步 `stages[].tasks`
+
+路由规则：
+- `controllerDecision = adopted` 且 gate 通过：推进到下一阶段，或进入需要用户确认的 `waiting_user`
+- `controllerDecision = needs_revision`：保留当前阶段或回流上一阶段
+- `controllerDecision = blocked`：`status = blocked`，必须写 blocker
+- `controllerDecision = waiting_user`：`status = waiting_user`，必须写 pending decision
+- `controllerDecision = rejected`：不推进阶段，说明拒绝原因和下一步
+
+Single-Task Auto-Advance：
+- 只允许推进同一个 `tasks[].id`，不能在同一轮切换到其他 queued task。
+- 每一次自动推进前，上一阶段的 `agentRuns[]`、artifact summary、`stageCompletions[]`、`currentStage/status/nextAction` 必须已经写入成功。
+- 只允许自动跨越生命周期中标记为自动的 gate，例如 `ui-design -> ui-review`、`coding -> testing`、`testing -> pr-ready` 或测试失败回流 `testing -> coding`。
+- 遇到人工确认 gate 时，写入 `status = waiting_user` 和 pending decision 后停止。
+- 遇到 `blocked`、`failed`、验证失败不可执行、外部写入不确定或 destructive / commit / push / PR / release / deploy 请求时停止。
+- 同一轮最多自动推进 3 次，除非用户明确要求继续。
+- Stop Conditions Contract 优先于自动推进；详见 `shared/runbooks/stage-agent-pipeline-runbook.md` 的 `Stop Conditions Contract` 表。
+
+禁止：
+- Stage Agent 直接改 `dashboard/data.json`
+- Stage Agent 直接推进 `currentStage`
+- 未写 `agentRuns[]` 就宣称 Stage Agent Pipeline 阶段完成
+- 把完整 Stage Result、长日志、长 diff 或完整 PRD 写入 dashboard
 
 ### Continue
 
@@ -608,9 +717,11 @@ Blocker:
 - 任务阶段推进或回流
 - 阶段交付报告输出后
 - 每个阶段完成后
+- Stage Agent Pipeline 返回 Stage Result 并经 Controller 裁决后
 
 写入规则：
 - 阶段完成交付报告输出后，必须立即写入 JSON，不能只在对话里说明。
+- Stage Agent Pipeline 写入时，先记录 `agentRuns[]` 短摘要，再更新 artifact summary、`stageCompletions[]` 和任务状态。
 - 阶段推进、回流或完成前，必须刷新当前任务的 artifact summary：已通过的验证要从 `draft` / `pending` 更新为 `passed` / `completed`，已解决 blocker 不得继续留在摘要中。
 - 写入内容至少包含：当前阶段、阶段状态、阶段产物、blocker、下一步动作、关联 Jira / GitHub / Figma / Feishu。
 - artifact summary 和 resumeContext 只写短摘要、引用、文件路径和决策；禁止写入完整 PRD、完整设计稿正文、完整代码块、长 diff、长日志或聊天历史。

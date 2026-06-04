@@ -13,6 +13,7 @@ Initial public release candidate.
 - Stage skills for requirements, UI design, UI review, Jira handoff, coding, testing, PR readiness, and deployment.
 - Local task dashboard with empty public starter state.
 - MCP readiness and degradation rules for GitHub, Jira, Figma, Context7, Playwright, Notion, and Feishu.
+- Multi-agent coordination and Stage Agent Pipeline protocol with controller-only final writes, worker-only parallel analysis, runbook, spawn prompt examples, Single-Task Auto-Advance rules, and suspension/interruption/resume safeguards.
 - Public setup, security, contributing, and project configuration templates.
 
 ### Security
@@ -25,4 +26,3 @@ Initial public release candidate.
 
 - The workflow is published as Markdown skill files.
 - Native Codex skill usage requires the included `product-engineering/SKILL.md` wrapper.
-

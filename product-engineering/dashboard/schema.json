@@ -52,6 +52,10 @@
     "stageCompletions": {
       "type": "array",
       "items": { "$ref": "#/$defs/stageCompletion" }
+    },
+    "agentRuns": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/agentRun" }
     }
   },
   "$defs": {
@@ -200,6 +204,63 @@
         "externalRefs": { "$ref": "#/$defs/externalRefs" },
         "blockers": { "type": "array" },
         "nextAction": { "type": "string" }
+      }
+    },
+    "agentRun": {
+      "type": "object",
+      "required": [
+        "id",
+        "taskId",
+        "stage",
+        "stageAgent",
+        "status",
+        "startedAt",
+        "inputRefs",
+        "outputSummary",
+        "evidence",
+        "controllerDecision"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "taskId": { "type": "string" },
+        "stage": { "$ref": "#/$defs/stageId" },
+        "stageAgent": {
+          "type": "string",
+          "enum": [
+            "PRD Agent",
+            "Figma Agent",
+            "Handoff Agent",
+            "Coding Agent",
+            "Testing Agent",
+            "PR Agent"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "blocked", "waiting_user", "failed", "interrupted", "stale"]
+        },
+        "startedAt": { "type": "string" },
+        "completedAt": { "type": "string" },
+        "inputRefs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "outputSummary": { "type": "string" },
+        "evidence": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "controllerDecision": {
+          "type": "string",
+          "enum": ["adopted", "rejected", "needs_revision", "blocked", "waiting_user", "stale"]
+        },
+        "nextStage": { "$ref": "#/$defs/stageId" },
+        "briefVersion": { "type": "string" },
+        "conversationRef": { "type": "string" },
+        "interruptedAt": { "type": "string" },
+        "supersededBy": { "type": "string" },
+        "notes": { "type": "string" }
       }
     }
   }

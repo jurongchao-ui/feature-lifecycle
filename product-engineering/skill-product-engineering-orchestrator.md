@@ -54,6 +54,8 @@
 | GitHub issue/branch/commit/PR governance | `stages/pr-ready/skill-github-mcp-engineering-governance.md` and `stages/pr-ready/skill-pr-ready.md` | Require scoped commit, issue trace, selected target branch |
 | Knowledge base / Feishu sync | `shared/skill-knowledge-base-sync.md` | Trigger sync judgement at PRD, UI Review, technical plan, PR, release |
 | MCP readiness checks | `shared/skill-mcp-readiness-check.md` | Require readiness evidence before formal external-system completion |
+| Multi-agent coordination, worker permissions, parallel merge protocol | `shared/skill-multi-agent-coordination.md` | Allow parallel analysis only; keep final writes and stage transitions controller-only |
+| Stage Agent Pipeline, six fixed stage agents, stage queue protocol | `shared/skill-stage-agent-pipeline.md` | Route stage work through PRD/Figma/Handoff/Coding/Testing/PR agents while keeping Controller-only state commits |
 
 归属规则：
 
@@ -76,6 +78,8 @@
 | Deployment | release, CI/CD, Docker, production, rollback | `stages/deployment/skill-deployment.md` |
 
 任务开始、阶段变化、阶段完成、遇到 blocker、恢复中断上下文时，始终加载 `skill-task-lifecycle.md`。
+
+当用户要求多 agent、并行提速，或任务跨多个模块/阶段且适合拆分分析时，加载 `shared/skill-multi-agent-coordination.md`。当用户采用固定六阶段 agent、阶段队列、或 Stage Agent Pipeline 时，同时加载 `shared/skill-stage-agent-pipeline.md`。多 agent 只能加速读操作、审查、方案比较、测试计划和 patch 草案；最终文件写入、`dashboard/data.json` 更新、Jira/GitHub/Figma/Feishu 写入、commit、PR、发布和阶段推进仍由主控串行执行。
 
 ## Global Gate Summary
 
@@ -116,6 +120,74 @@ Blocker:
 ## MCP Readiness
 
 某阶段依赖 GitHub、Jira、Figma、Feishu、Context7 或 Playwright 前，加载 `shared/skill-mcp-readiness-check.md`，只验证当前阶段需要的能力。
+
+## Multi-Agent Coordination
+
+多 agent 提速采用 Controller / Worker 模式：
+
+- Controller 是唯一状态写入者和阶段推进者。
+- Worker 只负责并行分析、查资料、审查、只读验证和 patch 草案。
+- Worker 不直接更新 dashboard、外部系统、主工作树、commit、PR 或 release。
+- Controller 必须为每个 worker 提供 `Worker Brief`，并按 `Worker Result` 合并。
+- Controller 必须在 closeout 中说明启用了哪些 worker、采纳/拒绝了什么、是否存在冲突。
+
+启用前必须确认任务目标、当前阶段、读取范围、退出条件和禁止触碰的资源。无法明确边界时，保持单 agent 执行。
+
+固定阶段流水线采用 Stage Agent Pipeline 模式，详细规则见 `shared/skill-stage-agent-pipeline.md`。该模式固定使用 PRD Agent、Figma Agent、Handoff Agent、Coding Agent、Testing Agent 和 PR Agent；Stage Agent 只产出 Stage Result，Controller 负责验收、写入 dashboard、推进或回流任务。
+
+### Stage Agent Dispatch
+
+当启用 Stage Agent Pipeline 时，Controller 按以下顺序执行：
+
+1. 加载 `skill-task-lifecycle.md`、`shared/skill-stage-agent-pipeline.md` 和当前 stage owner skill。
+2. 从 `dashboard/data.json` 选择当前可执行任务；`waiting_user`、`blocked`、`cancelled`、`done` 不自动派发。
+3. 根据 `tasks[].currentStage` 选择固定 Stage Agent：
+   - `requirements` -> PRD Agent
+   - `ui-design` -> Figma Agent
+   - `jira-handoff` -> Handoff Agent
+   - `coding` -> Coding Agent
+   - `testing` -> Testing Agent
+   - `pr-ready` -> PR Agent
+4. 使用 `shared/templates/stage-agent-brief-template.md` 生成 Stage Agent Brief。
+5. 等待 Stage Agent 返回 `shared/templates/stage-result-template.md` 格式的 Stage Result。
+6. Controller 验收当前 gate；Stage Agent 的 `Status` 和 `Recommended next stage` 只能作为建议。
+7. 按 lifecycle 规则写入 `agentRuns[]`、`tasks[].artifacts`、`stageCompletions[]`、`tasks[].currentStage/status/nextAction`。
+8. 输出 Closeout；如果需要用户确认，任务进入 `waiting_user`。
+
+Stage Agent Pipeline 不覆盖 `ui-review` 和 `deployment` 的正式 gate：UI Review 仍由 UI Review owner skill 执行，Deployment 仍由 Deployment owner skill 和用户确认控制。
+
+### Single-Task Auto-Advance
+
+当用户要求继续当前任务，或当前阶段进入自动转换 gate 时，Controller 可以启用 Single-Task Auto-Advance。该模式只推进同一个 `tasks[].id`，不清空全局队列，也不切换到其他任务。
+
+允许自动推进的转换：
+
+- `ui-design -> ui-review`：UI Brief / Figma plan / Figma evidence / fallback anchor 已存在。
+- `coding -> testing`：最小实现完成，Change Report 存在，风险匹配编码验证通过或有明确 waiver。
+- `testing -> pr-ready`：Required Verification 通过，或有明确 checkpoint waiver。
+- `testing -> coding`：验证失败且失败信息可执行。
+
+必须停止的转换：
+
+- `requirements -> ui-design`：必须等待 PRD 确认。
+- `ui-review -> jira-handoff`：必须等待用户确认进入承接或排期。
+- `jira-handoff -> coding`：必须等待编码确认或 waiver。
+- `pr-ready -> deployment`：必须等待目标分支 / PR / 发布决策。
+- 任何 blocked、waiting_user、外部写入不确定、验证失败不可执行、destructive action、commit、push、PR、merge、release、deploy。
+
+同一轮最多自动推进 3 次，除非用户明确要求继续。每次自动推进后都必须按 lifecycle 写入 dashboard，再决定是否继续下一步。
+
+### User Interruption
+
+用户消息不会默认终止正在运行的 Stage Agent。Controller 必须按意图处理：
+
+- 问状态 / 问问题：Stage Agent 可继续运行；结果返回后仍必须做 freshness check。
+- 改需求范围 / 输入 / forbidden writes：当前 run 标记为 stale 或 interrupted；Controller interrupt / close Stage Agent，或在旧结果返回时拒绝采纳。
+- 暂停任务：写 `status = paused`，记录 `resumeContext` / `nextAction` / 最新 `agentRuns[].id`，满足 checkpoint 后才可切换任务。
+- 终止任务：写 `status = cancelled`，close / interrupt Stage Agent，保留审计，不自动恢复。
+- 回答 pending decision：恢复对应 `taskId`，必要时生成新的 `Agent Run ID` 和 `Brief Version`。
+
+切换到其他任务前，必须确认当前任务已持久化、当前 run 已 close / interrupt / stale 或安全等待、工作树 clean 或 checkpointed、`nextAction` 可恢复。
 
 ## Demo / No External Tools Mode
 

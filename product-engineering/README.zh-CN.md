@@ -56,6 +56,37 @@
 - 恢复任务时，优先读取 `dashboard/data.json` 的当前 task summary，不重放完整对话历史。
 - 小任务如果风险升级，可以升级流程模式，但需要说明原因。
 
+## 多 Agent 提速
+
+中大型任务可以采用 Controller / Worker 模式：
+
+- Worker agents 可以并行做需求缺口、UI 风险、架构方案、文档查询、测试计划、只读验证和 patch 草案。
+- Controller agent 是唯一最终写入者：源码修改、`dashboard/data.json`、Jira/GitHub/Figma/Feishu 写入、commit、PR、发布和阶段推进都只能由主控执行。
+- Worker 必须收到明确的 `Worker Brief`，并返回结构化 `Worker Result`。
+- Controller 负责合并 worker 结果、解决冲突、运行最终验证、更新 lifecycle 状态，并说明采纳或拒绝了哪些建议。
+
+当用户要求多 agent、并行提速，或任务足够大且适合并行分析时，加载 `shared/skill-multi-agent-coordination.md`。Tiny Change 不建议启用多 agent，因为协调成本通常高于收益。
+
+如果采用固定阶段委派，加载 `shared/skill-stage-agent-pipeline.md`。它定义 PRD Agent、Figma Agent、Handoff Agent、Coding Agent、Testing Agent 和 PR Agent。Stage Agent 只产出 `Stage Result`，Controller 仍然是唯一 gate 验收者、dashboard 写入者和任务路由者。
+
+实际执行时，加载 `shared/runbooks/stage-agent-pipeline-runbook.md`，并按 `shared/runbooks/stage-agent-spawn-prompts.md` 中的六个派发示例改写 prompt。
+
+流水线支持 Single-Task Auto-Advance：同一个任务可以在证据完整时跨过自动 gate 继续推进，但遇到用户确认、阻塞、外部写入、PR/发布动作或任务切换时必须停止。
+
+被挂起或打断的任务可以通过 task id 和 agent run id 恢复。Stage Result 只有在 task id、agent run id、brief version、stage 和 input refs 仍匹配当前任务状态时才能被采纳。
+
+### v0.1 能力边界
+
+当前版本定位为 `Stage Agent Pipeline v0.1 - Single Task Flow Beta`：
+
+- 支持单个任务从 PRD、UI、编码、测试推进到 PR Ready 的阶段化流程。
+- 支持 PRD / UI 用户确认 gate，支持 `waiting_user` 停止点。
+- 支持 Coding 完成后自动进入 Testing，Testing 通过后进入 PR Ready。
+- 支持 Testing 失败回流 Coding，支持需求变更导致旧 run 标记为 stale / interrupted。
+- 支持 Controller-only 写入 `dashboard/data.json`、`agentRuns[]` 和阶段摘要。
+- 暂不承诺自动清空多任务队列、全自动外部写入、自动 commit / PR / release。
+- live `dashboard/data.json` 写入默认追加或更新当前任务，禁止覆盖、删除或重排用户已有任务；整文件替换必须先得到用户明确确认并保留备份。
+
 ## 流程
 
 ```text

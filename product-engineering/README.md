@@ -114,6 +114,37 @@ Budget rules:
 - On resume, read the current task summary from `dashboard/data.json` instead of reconstructing the full conversation.
 - If a task starts small but becomes risky, upgrade the workflow mode and explain why.
 
+### Multi-agent acceleration
+
+For medium or large tasks, the workflow can use a Controller / Worker pattern:
+
+- Worker agents may analyze in parallel: requirements gaps, UI risks, architecture options, docs lookup, test planning, read-only verification, and patch proposals.
+- The Controller agent is the only actor that may perform final writes: source edits, `dashboard/data.json`, Jira/GitHub/Figma/Feishu writes, commits, PRs, releases, and stage transitions.
+- Workers must receive a scoped `Worker Brief` and return a structured `Worker Result`.
+- The Controller merges worker results, resolves conflicts, runs final verification, updates lifecycle state, and reports what was adopted or rejected.
+
+Use `shared/skill-multi-agent-coordination.md` when the user asks for multi-agent work or when a task is broad enough to benefit from parallel analysis. Do not use multi-agent mode for tiny changes where coordination overhead is larger than the task.
+
+For fixed stage-based delegation, use `shared/skill-stage-agent-pipeline.md`. It defines PRD Agent, Figma Agent, Handoff Agent, Coding Agent, Testing Agent, and PR Agent. These agents produce `Stage Result` artifacts; the Controller remains the only actor that validates gates, writes dashboard state, and routes the task.
+
+For operational usage, load `shared/runbooks/stage-agent-pipeline-runbook.md` and adapt the six prompt examples in `shared/runbooks/stage-agent-spawn-prompts.md`.
+
+The pipeline supports Single-Task Auto-Advance: one task may continue across automatic gates when evidence is complete, but it stops at user confirmations, blockers, external writes, PR/release actions, or queue changes.
+
+Suspended or interrupted tasks remain recoverable by task id and agent run id. A returned Stage Result is adopted only when its task id, agent run id, brief version, stage, and input refs still match the current task state.
+
+### v0.1 capability boundary
+
+This release is scoped as `Stage Agent Pipeline v0.1 - Single Task Flow Beta`:
+
+- Supports a single task flowing through PRD, UI, coding, testing, and PR Ready stages.
+- Supports PRD / UI user-confirmation gates and explicit `waiting_user` stop points.
+- Supports Coding -> Testing auto-advance and Testing -> PR Ready when verification passes.
+- Supports Testing -> Coding backflow when verification fails, and marks old runs stale / interrupted after requirement changes.
+- Supports Controller-only writes to `dashboard/data.json`, `agentRuns[]`, and stage summaries.
+- Does not promise automatic multi-task queue draining, fully automatic external writes, commits, PR creation, or releases.
+- Live `dashboard/data.json` writes append or update the current task by default. They must not overwrite, delete, or reorder existing user tasks; full-file replacement requires explicit user confirmation and a recoverable backup.
+
 ---
 
 ## Setup
@@ -220,7 +251,15 @@ product-engineering/
 └── shared/
     ├── skill-jira-mcp-module-governance.md
     ├── skill-knowledge-base-sync.md
-    └── skill-mcp-readiness-check.md
+    ├── skill-multi-agent-coordination.md
+    ├── skill-stage-agent-pipeline.md
+    ├── skill-mcp-readiness-check.md
+    ├── runbooks/
+    │   ├── stage-agent-pipeline-runbook.md
+    │   └── stage-agent-spawn-prompts.md
+    └── templates/
+        ├── stage-agent-brief-template.md
+        └── stage-result-template.md
 ```
 
 ---

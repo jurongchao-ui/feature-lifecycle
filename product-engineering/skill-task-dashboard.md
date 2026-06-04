@@ -89,6 +89,7 @@
 - `tasks[]` 是任务主档案，也是流程恢复的 source of truth。
 - `stages[]` 是看板展示层，只存任务引用和阶段统计。
 - `stageCompletions[]` 是阶段完成历史，不替代任务当前状态。
+- `agentRuns[]` 是 Stage Agent Pipeline 的审计摘要，不替代 `tasks[]`、`artifacts` 或 `stageCompletions[]`。
 - `pendingDecisions[]` / `blockers[]` 是全局摘要；任务内仍要保留自己的 `pendingDecisions` / `blockers`。
 
 ```json
@@ -206,6 +207,22 @@
       "blockers": [],
       "nextAction": "等待用户确认 PRD"
     }
+  ],
+  "agentRuns": [
+    {
+      "id": "RUN-PRD-20260604-001",
+      "taskId": "T1",
+      "stage": "requirements",
+      "stageAgent": "PRD Agent",
+      "status": "completed",
+      "startedAt": "2026-06-04 15:00",
+      "completedAt": "2026-06-04 15:10",
+      "inputRefs": ["tasks.T1", "user decision"],
+      "outputSummary": "Produced PRD candidate and acceptance criteria.",
+      "evidence": ["Stage Result returned in conversation"],
+      "controllerDecision": "adopted",
+      "nextStage": "ui-design"
+    }
   ]
 }
 ```
@@ -227,6 +244,46 @@
 | `pendingDecisions` | 当前任务等待用户确认的决策 |
 | `resumeContext` | 暂停/切换后的恢复快照；编码阶段暂停时必填 |
 | `nextAction` | 下一步动作，恢复流程时优先读取 |
+
+### agentRuns[] 规则
+
+`agentRuns[]` 记录 Stage Agent Pipeline 的短审计摘要。它只说明某个 Stage Agent 处理过什么、Controller 如何裁决，以及下一步建议。它不保存完整 Stage Result 正文、长日志、长 PRD、代码块或 diff。
+
+字段：
+
+| 字段 | 含义 |
+|------|------|
+| `id` | 稳定 run ID，建议 `RUN-<STAGE>-<YYYYMMDD>-<SEQ>` |
+| `taskId` | 对应 `tasks[].id` |
+| `stage` | 本次处理的阶段 ID |
+| `stageAgent` | `PRD Agent` / `Figma Agent` / `Handoff Agent` / `Coding Agent` / `Testing Agent` / `PR Agent` |
+| `status` | Stage Agent 建议状态：`completed` / `blocked` / `waiting_user` / `failed` |
+| `startedAt` / `completedAt` | 开始和完成时间；未完成时可省略 `completedAt` |
+| `inputRefs` | Stage Agent 实际使用的输入引用 |
+| `outputSummary` | 阶段产出短摘要 |
+| `evidence` | 当前轮证据短摘要 |
+| `controllerDecision` | `adopted` / `rejected` / `needs_revision` / `blocked` / `waiting_user` / `stale` |
+| `nextStage` | Controller 建议或已路由的下一阶段 |
+| `briefVersion` | 可选；Stage Agent Brief 版本，用于判断返回结果是否过期 |
+| `conversationRef` | 可选；对应子 agent / 对话 / 线程引用 |
+| `interruptedAt` | 可选；被打断时间 |
+| `supersededBy` | 可选；被哪个新 run 或新决策替代 |
+| `notes` | 可选短备注 |
+
+写入规则：
+
+- 只有 Controller 可以追加或更新 `agentRuns[]`。
+- Stage Result 中的 `Agent Run ID` 必须写入为 `agentRuns[].id`。当前 schema 不使用 `runId`；如果未来改名，必须同步更新 brief/result 模板、schema、runbook 和校验脚本。
+- 每个被采纳、拒绝、阻塞或等待用户的 Stage Result 都应有一条短摘要。
+- 被用户打断、需求变更或过期返回的 Stage Result 也应记录一条 `agentRuns[]`，`status` 可写 `interrupted` / `stale`，`controllerDecision` 写 `stale` / `rejected`。
+- `agentRuns[]` 不推进阶段；阶段推进仍由 `tasks[].currentStage` 和 `stageCompletions[]` 表达。
+- 如果旧 dashboard 没有 `agentRuns[]`，首次写入时初始化为空数组。
+
+### live data.json 写入策略
+
+- `dashboard/data.json` 是 live local task memory。Controller 写入时默认追加或更新当前 `taskId` 的最小字段，禁止覆盖、删除或重排用户已有任务。
+- 如果需要替换整份 `dashboard/data.json`，必须先取得用户明确确认，并保留可恢复备份。
+- 写入前后都要确认既有任务的 `id`、`currentStage`、`status` 和关键 artifacts 未被意外改变。
 
 ### resumeContext 规则
 
