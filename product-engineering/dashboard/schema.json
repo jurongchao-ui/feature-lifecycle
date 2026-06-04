@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/product-engineering/dashboard/schema.json",
+  "title": "Product Engineering Dashboard State",
+  "type": "object",
+  "required": [
+    "updatedAt",
+    "summary",
+    "tasks",
+    "stages",
+    "epics",
+    "pendingDecisions",
+    "blockers",
+    "stageCompletions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "updatedAt": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "object",
+      "required": ["total", "done", "active", "blocked"],
+      "additionalProperties": false,
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "done": { "type": "integer", "minimum": 0 },
+        "active": { "type": "integer", "minimum": 0 },
+        "blocked": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/task" }
+    },
+    "stages": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/stage" }
+    },
+    "epics": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/epic" }
+    },
+    "pendingDecisions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/summaryItem" }
+    },
+    "blockers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/summaryItem" }
+    },
+    "stageCompletions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/stageCompletion" }
+    }
+  },
+  "$defs": {
+    "stageId": {
+      "type": "string",
+      "enum": [
+        "requirements",
+        "ui-design",
+        "ui-review",
+        "jira-handoff",
+        "coding",
+        "testing",
+        "pr-ready",
+        "deployment"
+      ]
+    },
+    "externalRefs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "module",
+        "currentStage",
+        "status",
+        "priority",
+        "createdAt",
+        "updatedAt",
+        "externalRefs",
+        "artifacts",
+        "blockers",
+        "pendingDecisions",
+        "nextAction"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "module": { "type": "string" },
+        "currentStage": { "$ref": "#/$defs/stageId" },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "active", "waiting_user", "blocked", "paused", "cancelled", "done"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["P0", "P1", "P2"]
+        },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "externalRefs": { "$ref": "#/$defs/externalRefs" },
+        "artifacts": { "type": "object" },
+        "blockers": { "type": "array" },
+        "pendingDecisions": { "type": "array" },
+        "resumeContext": {
+          "type": ["object", "null"]
+        },
+        "nextAction": { "type": "string" }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": ["id", "name", "status", "tasks", "metrics"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/stageId" },
+        "name": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["active", "waiting", "idle"]
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" }
+            }
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "epic": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string" },
+        "total": { "type": "integer", "minimum": 0 },
+        "done": { "type": "integer", "minimum": 0 },
+        "active": { "type": "integer", "minimum": 0 },
+        "blocked": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "summaryItem": {
+      "type": "object",
+      "required": ["id", "content"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string" },
+        "content": { "type": "string" },
+        "taskId": { "type": "string" },
+        "stage": { "$ref": "#/$defs/stageId" }
+      }
+    },
+    "stageCompletion": {
+      "type": "object",
+      "required": ["taskId", "stage", "completedAt", "status", "artifacts", "externalRefs", "blockers", "nextAction"],
+      "additionalProperties": true,
+      "properties": {
+        "taskId": { "type": "string" },
+        "stage": { "$ref": "#/$defs/stageId" },
+        "completedAt": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "blocked", "reopened"]
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "title", "url"],
+            "additionalProperties": true,
+            "properties": {
+              "type": { "type": "string" },
+              "title": { "type": "string" },
+              "url": { "type": "string" }
+            }
+          }
+        },
+        "externalRefs": { "$ref": "#/$defs/externalRefs" },
+        "blockers": { "type": "array" },
+        "nextAction": { "type": "string" }
+      }
+    }
+  }
+}

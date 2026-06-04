@@ -1,0 +1,27 @@
+# Live local dashboard state
+dashboard/data.json
+
+# Local project configuration copied from template
+project-config.md
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+!.env.*.example
+.mcp/
+.claude/settings.local.json
+.codex/settings.local.json
+mcp.json
+mcp.local.json
+
+# Logs and temporary files
+*.log
+logs/
+tmp/
+temp/
+.tmp/
+.cache/
+.DS_Store
+Thumbs.db
+

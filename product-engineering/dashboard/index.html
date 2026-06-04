@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>项目任务流看板</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #ffffff; --bg-secondary: #f5f5f3; --bg-tertiary: #eeece8;
+      --text-primary: #1a1a18; --text-secondary: #6b6b68; --text-muted: #a0a09e;
+      --border: rgba(0,0,0,0.1); --border-md: rgba(0,0,0,0.18);
+      --radius-md: 8px; --radius-lg: 12px;
+      --green: #1D9E75; --green-bg: #E1F5EE; --green-text: #0F6E56;
+      --blue: #378ADD; --blue-bg: #E6F1FB; --blue-text: #185FA5;
+      --amber: #EF9F27; --amber-bg: #FAEEDA; --amber-text: #854F0B;
+      --red: #E24B4A; --red-bg: #FCEBEB; --red-text: #A32D2D;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1c1c1a; --bg-secondary: #252523; --bg-tertiary: #2e2e2b;
+        --text-primary: #f0ede8; --text-secondary: #a0a09e; --text-muted: #6b6b68;
+        --border: rgba(255,255,255,0.1); --border-md: rgba(255,255,255,0.18);
+        --green-bg: #04342C; --green-text: #9FE1CB;
+        --blue-bg: #042C53; --blue-text: #B5D4F4;
+        --amber-bg: #412402; --amber-text: #FAC775;
+        --red-bg: #501313; --red-text: #F7C1C1;
+      }
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg-secondary); color: var(--text-primary); min-height: 100vh; padding: 24px; }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+    header h1 { font-size: 18px; font-weight: 500; }
+    .meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .refresh-btn { font-size: 12px; padding: 6px 14px; border-radius: var(--radius-md); border: 0.5px solid var(--border-md); background: var(--bg); color: var(--text-secondary); cursor: pointer; }
+    .refresh-btn:hover { background: var(--bg-tertiary); }
+    .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 24px; }
+    .summary-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; }
+    .summary-card .label { font-size: 11px; color: var(--text-secondary); margin-bottom: 4px; }
+    .summary-card .value { font-size: 24px; font-weight: 500; }
+    .task-detail { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 18px 20px; margin-bottom: 24px; }
+    .task-detail-header { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+    .task-detail-title { font-size: 16px; font-weight: 500; margin-bottom: 6px; }
+    .task-detail-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .detail-section { border-top: 0.5px solid var(--border); padding-top: 12px; }
+    .detail-label { font-size: 11px; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .detail-text { font-size: 13px; line-height: 1.55; color: var(--text-primary); }
+    .ref-list, .artifact-list, .compact-list { display: flex; flex-direction: column; gap: 6px; }
+    .ref-row, .artifact-row, .compact-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--text-secondary); }
+    .ref-row span:last-child, .artifact-row span:last-child { color: var(--text-primary); text-align: right; overflow-wrap: anywhere; }
+    .task-row { cursor: pointer; border-radius: var(--radius-md); }
+    .task-row:hover { background: var(--bg-secondary); }
+    .task-row.selected { background: var(--blue-bg); }
+    .section-title { font-size: 11px; font-weight: 500; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 10px; }
+    .pipeline { display: flex; flex-direction: column; gap: 0; margin-bottom: 24px; }
+    .stage-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 16px 20px; display: grid; grid-template-columns: 130px 1fr 110px; gap: 20px; align-items: start; }
+    .stage-card.active { border-left: 3px solid var(--green); }
+    .stage-card.active-blue { border-left: 3px solid var(--blue); }
+    .stage-card.waiting { border-left: 3px solid var(--amber); }
+    .stage-name { font-size: 14px; font-weight: 500; }
+    .stage-status { font-size: 11px; margin-top: 4px; }
+    .task-list { display: flex; flex-direction: column; gap: 6px; }
+    .task-row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .tag { font-size: 10px; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+    .tag-queue { background: var(--bg-secondary); color: var(--text-muted); }
+    .tag-active-green { background: var(--green-bg); color: var(--green-text); }
+    .tag-active-blue { background: var(--blue-bg); color: var(--blue-text); }
+    .tag-next { background: var(--bg-tertiary); color: var(--text-muted); }
+    .tag-blocked { background: var(--amber-bg); color: var(--amber-text); }
+    .tag-waiting { background: var(--bg-tertiary); color: var(--text-muted); }
+    .empty { font-size: 12px; color: var(--text-muted); padding: 4px 0; }
+    .metrics { display: flex; flex-direction: column; gap: 5px; }
+    .metric-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-secondary); }
+    .metric-row span:last-child { font-weight: 500; color: var(--text-primary); }
+    .arrow { display: flex; flex-direction: column; align-items: center; padding: 4px 0; }
+    .arrow-line { width: 1px; height: 12px; background: var(--border-md); }
+    .backflow { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 0; font-size: 10px; color: var(--amber-text); }
+    .epics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 24px; }
+    .epic-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; }
+    .epic-name { font-size: 12px; font-weight: 500; margin-bottom: 8px; }
+    .epic-bar { height: 4px; background: var(--bg-tertiary); border-radius: 2px; overflow: hidden; margin-bottom: 6px; }
+    .epic-bar-fill { height: 100%; border-radius: 2px; }
+    .epic-meta { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); }
+    .alerts-wrap { margin-bottom: 24px; }
+    .alerts { display: flex; flex-direction: column; gap: 8px; }
+    .alert { display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-radius: var(--radius-md); font-size: 12px; }
+    .alert-warning { background: var(--amber-bg); color: var(--amber-text); }
+    .alert-blocked { background: var(--red-bg); color: var(--red-text); }
+    @media (max-width: 760px) {
+      .summary { grid-template-columns: repeat(2, 1fr); }
+      .stage-card { grid-template-columns: 1fr; gap: 12px; }
+      .detail-grid { grid-template-columns: 1fr; }
+      .task-detail-header { flex-direction: column; }
+    }
+    footer { font-size: 11px; color: var(--text-muted); text-align: center; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>项目任务流看板</h1>
+      <div class="meta" id="last-updated">加载中...</div>
+    </div>
+    <button class="refresh-btn" onclick="loadData()">↻ 刷新</button>
+  </header>
+
+  <div class="summary" id="summary"></div>
+  <div class="section-title">当前任务</div>
+  <div id="task-detail"></div>
+  <div class="section-title">阶段任务流</div>
+  <div class="pipeline" id="pipeline"></div>
+  <div class="section-title">Epic 进度</div>
+  <div class="epics-grid" id="epics"></div>
+  <div id="alerts"></div>
+  <footer>数据来源：本地任务栈 · Jira · 每 30 秒自动刷新</footer>
+
+  <script>
+    let selectedTaskId = null;
+    let latestData = null;
+
+    const stageStatusConfig = {
+      active:  { label: '● 活跃', color: 'var(--green)' },
+      waiting: { label: '⏸ 等待确认', color: 'var(--amber)' },
+      idle:    { label: '○ 空闲', color: 'var(--text-muted)' },
+    };
+
+    const blueStages = ['coding', 'pr-ready', 'deployment'];
+
+    const taskStatusLabel = {
+      queued: '队列',
+      active: '执行中',
+      waiting_user: '等待确认',
+      blocked: '阻塞',
+      paused: '暂停',
+      cancelled: '终止',
+      done: '完成',
+      queue: '队列',
+      next: '下一个',
+      waiting: '等待确认',
+    };
+
+    function normalizeTaskStatus(task) {
+      return task.status || task.state || 'queued';
+    }
+
+    function taskTagClass(state, isBlue) {
+      if (state === 'active') return isBlue ? 'tag-active-blue' : 'tag-active-green';
+      if (state === 'queued' || state === 'queue') return 'tag-queue';
+      if (state === 'next') return 'tag-next';
+      if (state === 'waiting_user' || state === 'waiting' || state === 'paused') return 'tag-waiting';
+      if (state === 'blocked') return 'tag-blocked';
+      return 'tag-queue';
+    }
+
+    function taskDotColor(state, isBlue) {
+      if (state === 'active') return isBlue ? '#378ADD' : '#1D9E75';
+      if (state === 'blocked') return '#EF9F27';
+      return null;
+    }
+
+    function taskOpacity(state) {
+      if (state === 'next') return 0.55;
+      if (state === 'queued' || state === 'queue' || state === 'paused') return 0.7;
+      if (state === 'cancelled' || state === 'done') return 0.55;
+      return 1;
+    }
+
+    function buildTaskIndex(tasks) {
+      return Object.fromEntries((tasks || []).map(task => [task.id, task]));
+    }
+
+    function normalizeStageTasks(stageTasks, taskIndex) {
+      return (stageTasks || []).map(ref => {
+        const task = ref && ref.id ? taskIndex[ref.id] : null;
+        if (task) return task;
+        return ref || {};
+      });
+    }
+
+    function pickDefaultTask(tasks) {
+      const orderedStatuses = ['active', 'waiting_user', 'blocked', 'paused', 'done'];
+      for (const status of orderedStatuses) {
+        const found = (tasks || [])
+          .filter(task => task.status === status)
+          .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0];
+        if (found) return found;
+      }
+      return (tasks || [])[0] || null;
+    }
+
+    function selectTask(taskId) {
+      selectedTaskId = taskId;
+      if (latestData) renderDashboard(latestData);
+    }
+
+    function renderTask(task, isBlue) {
+      const state = normalizeTaskStatus(task);
+      const title = task.title || task.name || task.id || '未命名任务';
+      const priority = task.priority ? `<span class="tag tag-queue">${task.priority}</span>` : '';
+      const blockerCount = (task.blockers || []).length;
+      const decisionCount = (task.pendingDecisions || []).length;
+      const meta = blockerCount > 0
+        ? `<span class="tag tag-blocked">${blockerCount} 阻塞</span>`
+        : decisionCount > 0
+          ? `<span class="tag tag-waiting">${decisionCount} 待确认</span>`
+          : priority;
+      const dot = taskDotColor(state, isBlue);
+      const dotHtml = dot
+        ? `<span class="dot" style="background:${dot};"></span>`
+        : `<span class="dot" style="background:var(--bg-tertiary);border:0.5px solid var(--border-md);"></span>`;
+      const bold = state === 'active' ? 'font-weight:500;' : '';
+      const selected = task.id && task.id === selectedTaskId ? 'selected' : '';
+      const click = task.id ? `onclick="selectTask('${task.id}')"` : '';
+      return `<div class="task-row ${selected}" ${click} title="${task.nextAction || ''}" style="opacity:${taskOpacity(state)}">
+        ${dotHtml}
+        <span style="flex:1;${bold}">${title}</span>
+        ${meta}
+        <span class="tag ${taskTagClass(state, isBlue)}">${taskStatusLabel[state] || state}</span>
+      </div>`;
+    }
+
+    function renderStage(stage, isLast, taskIndex) {
+      const isBlue = blueStages.includes(stage.id);
+      const sc = stageStatusConfig[stage.status] || stageStatusConfig.idle;
+      let cardClass = '';
+      if (stage.status === 'active') cardClass = isBlue ? 'active-blue' : 'active';
+      else if (stage.status === 'waiting') cardClass = 'waiting';
+
+      const stageTasks = normalizeStageTasks(stage.tasks, taskIndex);
+      const tasksHtml = stageTasks.length
+        ? stageTasks.map(t => renderTask(t, isBlue)).join('')
+        : `<div class="empty">暂无任务</div>`;
+
+      const metricLabels = { queue: '队列', pending_decision: '待确认', blocked: '阻塞' };
+      const metricsHtml = Object.entries(stage.metrics || {}).map(([k, v]) => {
+        const warn = (k === 'blocked' || k === 'pending_decision') && v > 0;
+        return `<div class="metric-row"><span>${metricLabels[k] || k}</span><span ${warn ? `style="color:var(--${k==='blocked'?'red':'amber'})"` : ''}>${v}</span></div>`;
+      }).join('');
+
+      const arrowHtml = isLast ? '' : stage.id === 'testing'
+        ? `<div class="backflow">↓&nbsp;&nbsp;测试失败可回流至编码&nbsp;&nbsp;↑</div>`
+        : `<div class="arrow"><div class="arrow-line"></div><svg width="8" height="6" viewBox="0 0 8 6"><path d="M4 6L0 0h8L4 6z" fill="currentColor"/></svg></div>`;
+
+      return `<div class="stage-card ${cardClass}">
+        <div><div class="stage-name">${stage.name}</div><div class="stage-status" style="color:${sc.color}">${sc.label}</div></div>
+        <div class="task-list">${tasksHtml}</div>
+        <div class="metrics">${metricsHtml}</div>
+      </div>${arrowHtml}`;
+    }
+
+    function renderExternalRefs(refs) {
+      const labels = { jira: 'Jira', github: 'GitHub', figma: 'Figma', feishu: '飞书' };
+      return `<div class="ref-list">${Object.entries(labels).map(([key, label]) => {
+        const values = (refs && refs[key]) || [];
+        const text = values.length ? values.join(', ') : '未关联';
+        return `<div class="ref-row"><span>${label}</span><span>${text}</span></div>`;
+      }).join('')}</div>`;
+    }
+
+    function renderArtifacts(artifacts) {
+      const entries = Object.entries(artifacts || {});
+      if (!entries.length) return '<div class="empty">暂无产物</div>';
+      return `<div class="artifact-list">${entries.map(([key, value]) => {
+        const status = value && value.status ? value.status : 'unknown';
+        const summary = value && (value.summary || value.ref || value.trackingKey) ? (value.summary || value.ref || value.trackingKey) : '';
+        return `<div class="artifact-row"><span>${key} · ${status}</span><span>${summary}</span></div>`;
+      }).join('')}</div>`;
+    }
+
+    function renderCompactList(items, emptyText, getText) {
+      if (!items || !items.length) return `<div class="empty">${emptyText}</div>`;
+      return `<div class="compact-list">${items.map(item => `<div class="compact-row">${getText(item)}</div>`).join('')}</div>`;
+    }
+
+    function renderTaskDetail(task) {
+      if (!task) {
+        return '<div class="task-detail"><div class="empty">暂无当前任务</div></div>';
+      }
+      const state = normalizeTaskStatus(task);
+      const pending = renderCompactList(task.pendingDecisions, '暂无待确认', item => `<span>${item.question || item.content || item.id}</span>`);
+      const blockers = renderCompactList(task.blockers, '暂无阻塞', item => `<span>${item.message || item.content || item.id}</span>`);
+      return `<div class="task-detail">
+        <div class="task-detail-header">
+          <div>
+            <div class="task-detail-title">${task.title || task.id}</div>
+            <div class="task-detail-meta">
+              <span class="tag ${taskTagClass(state, false)}">${taskStatusLabel[state] || state}</span>
+              <span class="tag tag-queue">${task.currentStage || 'unknown stage'}</span>
+              ${task.priority ? `<span class="tag tag-queue">${task.priority}</span>` : ''}
+              ${task.module ? `<span class="tag tag-queue">${task.module}</span>` : ''}
+            </div>
+          </div>
+          <div class="detail-text">${task.id || ''}</div>
+        </div>
+        <div class="detail-grid">
+          <div class="detail-section">
+            <div class="detail-label">Next Action</div>
+            <div class="detail-text">${task.nextAction || '暂无下一步'}</div>
+          </div>
+          <div class="detail-section">
+            <div class="detail-label">External Refs</div>
+            ${renderExternalRefs(task.externalRefs)}
+          </div>
+          <div class="detail-section">
+            <div class="detail-label">Artifacts</div>
+            ${renderArtifacts(task.artifacts)}
+          </div>
+          <div class="detail-section">
+            <div class="detail-label">Pending Decisions</div>
+            ${pending}
+          </div>
+          <div class="detail-section">
+            <div class="detail-label">Blockers</div>
+            ${blockers}
+          </div>
+        </div>
+      </div>`;
+    }
+
+    function renderEpic(epic) {
+      const pct = epic.total > 0 ? Math.round(epic.done / epic.total * 100) : 0;
+      const color = pct === 100 ? '#1D9E75' : epic.blocked > 0 ? '#EF9F27' : '#378ADD';
+      return `<div class="epic-card">
+        <div class="epic-name">${epic.name}</div>
+        <div class="epic-bar"><div class="epic-bar-fill" style="width:${pct}%;background:${color};"></div></div>
+        <div class="epic-meta"><span>${epic.done}/${epic.total}</span><span style="color:${color}">${pct}%</span></div>
+      </div>`;
+    }
+
+    function renderDashboard(data) {
+      latestData = data;
+      const taskIndex = buildTaskIndex(data.tasks);
+      const selectedTask = selectedTaskId ? taskIndex[selectedTaskId] : null;
+      const defaultTask = selectedTask || pickDefaultTask(data.tasks);
+      selectedTaskId = defaultTask ? defaultTask.id : null;
+
+      document.getElementById('last-updated').textContent = '最后更新：' + data.updatedAt;
+
+      const s = data.summary;
+      document.getElementById('summary').innerHTML = `
+        <div class="summary-card"><div class="label">总任务</div><div class="value">${s.total}</div></div>
+        <div class="summary-card"><div class="label">已完成</div><div class="value" style="color:var(--green)">${s.done}</div></div>
+        <div class="summary-card"><div class="label">进行中</div><div class="value" style="color:var(--blue)">${s.active}</div></div>
+        <div class="summary-card"><div class="label">阻塞</div><div class="value" style="color:var(--amber)">${s.blocked}</div></div>`;
+
+      document.getElementById('task-detail').innerHTML = renderTaskDetail(defaultTask);
+      document.getElementById('pipeline').innerHTML =
+        data.stages.map((stage, i) => renderStage(stage, i === data.stages.length - 1, taskIndex)).join('');
+
+      document.getElementById('epics').innerHTML = (data.epics || []).map(renderEpic).join('');
+
+      const decisions = (data.pendingDecisions || []).map(d => `<div class="alert alert-warning">⚠️ ${d.content}</div>`);
+      const blockers = (data.blockers || []).map(b => `<div class="alert alert-blocked">🔒 ${b.content}</div>`);
+      const all = [...decisions, ...blockers];
+      document.getElementById('alerts').innerHTML = all.length
+        ? `<div class="alerts-wrap"><div class="section-title">需关注</div><div class="alerts">${all.join('')}</div></div>`
+        : '';
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch('data.json?t=' + Date.now());
+        const data = await res.json();
+        renderDashboard(data);
+      } catch (e) {
+        document.getElementById('last-updated').textContent = '数据加载失败 — 请确认服务已启动（python3 -m http.server 8899）';
+      }
+    }
+
+    loadData();
+    setInterval(loadData, 30000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+# Local dashboard state
+product-engineering/dashboard/data.json
+skills/product-engineering/dashboard/data.json
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+.mcp/
+.claude/settings.local.json
+.codex/settings.local.json
+mcp.json
+mcp.local.json
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Temporary files
+tmp/
+temp/
+.tmp/
+.cache/
+.DS_Store
+Thumbs.db
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+.next/
+coverage/
+
+# Editor and OS metadata
+.idea/
+.vscode/
+*.swp
+*.swo

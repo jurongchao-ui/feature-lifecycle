@@ -1,0 +1,99 @@
+{
+  "updatedAt": "2026-06-04 00:00",
+  "summary": {
+    "total": 0,
+    "done": 0,
+    "active": 0,
+    "blocked": 0
+  },
+  "tasks": [],
+  "stages": [
+    {
+      "id": "requirements",
+      "name": "需求分析",
+      "status": "idle",
+      "tasks": [],
+      "metrics": {
+        "queue": 0,
+        "pending_decision": 0,
+        "blocked": 0
+      }
+    },
+    {
+      "id": "ui-design",
+      "name": "UI 设计稿",
+      "status": "idle",
+      "tasks": [],
+      "metrics": {
+        "queue": 0,
+        "pending_decision": 0,
+        "blocked": 0
+      }
+    },
+    {
+      "id": "ui-review",
+      "name": "UI Review",
+      "status": "idle",
+      "tasks": [],
+      "metrics": {
+        "queue": 0,
+        "blocked": 0,
+        "p0": 0,
+        "p1": 0
+      }
+    },
+    {
+      "id": "jira-handoff",
+      "name": "Jira 承接",
+      "status": "idle",
+      "tasks": [],
+      "metrics": {
+        "queue": 0,
+        "blocked": 0,
+        "draft": 0
+      }
+    },
+    {
+      "id": "coding",
+      "name": "编码",
+      "status": "idle",
+      "tasks": [],
+      "metrics": {
+        "queue": 0,
+        "blocked": 0
+      }
+    },
+    {
+      "id": "testing",
+      "name": "测试",
+      "status": "idle",
+      "tasks": [],
+      "metrics": {
+        "queue": 0,
+        "blocked": 0
+      }
+    },
+    {
+      "id": "pr-ready",
+      "name": "PR Ready",
+      "status": "idle",
+      "tasks": [],
+      "metrics": {
+        "queue": 0
+      }
+    },
+    {
+      "id": "deployment",
+      "name": "上线部署",
+      "status": "idle",
+      "tasks": [],
+      "metrics": {
+        "queue": 0
+      }
+    }
+  ],
+  "epics": [],
+  "pendingDecisions": [],
+  "blockers": [],
+  "stageCompletions": []
+}
